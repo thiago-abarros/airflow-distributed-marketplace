@@ -18,7 +18,9 @@ DEMANDA = """
 
 
 def compose(*args):
-    return subprocess.check_output(["sh", "scripts/compose.sh", *args], text=True).strip()
+    return subprocess.check_output(
+        ["sh", "scripts/compose.sh", *args], text=True
+    ).strip()
 
 
 def ajustar(total):
@@ -36,15 +38,39 @@ def decidir(atuais, demanda, segundos_ociosos):
 def monitorar():
     ultima_demanda = time.monotonic()
     while True:
-        demanda = int(compose("exec", "-T", "postgres", "psql", "-U", "airflow", "-d",
-                              "airflow", "-At", "-v", "ON_ERROR_STOP=1", "-c", DEMANDA))
+        demanda = int(
+            compose(
+                "exec",
+                "-T",
+                "postgres",
+                "psql",
+                "-U",
+                "airflow",
+                "-d",
+                "airflow",
+                "-At",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-c",
+                DEMANDA,
+            )
+        )
         atuais = len(compose("ps", "--status", "running", "-q", "worker").splitlines())
         agora = time.monotonic()
         if demanda:
             ultima_demanda = agora
         alvo = decidir(atuais, demanda, agora - ultima_demanda)
-        print(json.dumps({"utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                          "demanda": demanda, "workers": atuais, "alvo": alvo}), flush=True)
+        print(
+            json.dumps(
+                {
+                    "utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "demanda": demanda,
+                    "workers": atuais,
+                    "alvo": alvo,
+                }
+            ),
+            flush=True,
+        )
         if alvo != atuais:
             ajustar(alvo)
         time.sleep(INTERVALO)

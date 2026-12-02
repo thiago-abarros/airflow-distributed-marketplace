@@ -14,16 +14,24 @@ def test_topologia_paralela():
     assert dag.max_active_runs >= 5
 
 
-@pytest.mark.parametrize("atuais,demanda,tempo,alvo", [
-    (1, 15, 0, 5), (1, 3, 0, 3), (5, 1, 0, 5), (5, 0, 29, 5),
-    (5, 0, 30, 1), (0, 0, 0, 1),
-])
+@pytest.mark.parametrize(
+    "atuais,demanda,tempo,alvo",
+    [
+        (1, 15, 0, 5),
+        (1, 3, 0, 3),
+        (5, 1, 0, 5),
+        (5, 0, 29, 5),
+        (5, 0, 30, 1),
+        (0, 0, 0, 1),
+    ],
+)
 def test_escala(atuais, demanda, tempo, alvo):
     assert decidir(atuais, demanda, tempo) == alvo
 
 
 def test_contrato():
-    assert normalizar("users", [{"id": 1, "password": "amostra"}]) == [{"id": 1}]
+    usuario = {"id": 1, "username": "ana", "name": {"firstname": "Ana"}}
+    assert normalizar("users", [{**usuario, "password": "amostra"}]) == [usuario]
     assert normalizar("products", [{"id": 1, "price": 9}]) == [{"id": 1, "price": 9}]
     with pytest.raises(ValueError):
         normalizar("carts", [{"id": 1}, {"id": 1}])

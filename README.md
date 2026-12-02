@@ -49,7 +49,7 @@ O Python 3.12, as imagens de execução e desenvolvimento e as ferramentas usam 
 | PostgreSQL | Guardar estados da orquestração e resultados do Celery em `airflow`, e os dados da API em `marketplace`. |
 | Flower | Mostrar workers ativos, tarefas e eventos do Celery. |
 
-Cada linha de `marketplace.public.captura` representa um ID da fonte, em um recurso e uma execução. Produtos e carrinhos preservam o objeto JSON. Em usuários, guardamos o ID necessário para relacionar o carrinho. Cada captura substitui seu lote em uma transação. O retorno via XCom contém somente o nome do recurso e sua contagem. A DAG tem data inicial fixa, `catchup=False` e agenda diária às 06h em `America/Sao_Paulo`, horário escolhido para o laboratório.
+Cada linha de `marketplace.public.captura` representa um ID da fonte, em um recurso e uma execução. Produtos e carrinhos preservam o objeto JSON. Em usuários, guardamos ID, nome de usuário e nome para identificar o cliente e relacionar seus carrinhos. Cada captura substitui seu lote em uma transação. O retorno via XCom contém somente o nome do recurso e sua contagem. A DAG tem data inicial fixa, `catchup=False` e agenda diária às 06h em `America/Sao_Paulo`, horário escolhido para o laboratório.
 
 ## Como fazer e documentar a atividade
 

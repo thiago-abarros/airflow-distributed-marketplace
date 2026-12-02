@@ -12,8 +12,14 @@ API = "http://localhost:8080"
 
 
 def main():
-    senha = json.loads(Path(os.environ["AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE"]).read_text())["admin"]
-    resposta = requests.post(f"{API}/auth/token", json={"username": "admin", "password": senha}, timeout=15)
+    senha = json.loads(
+        Path(
+            os.environ["AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE"]
+        ).read_text()
+    )["admin"]
+    resposta = requests.post(
+        f"{API}/auth/token", json={"username": "admin", "password": senha}, timeout=15
+    )
     resposta.raise_for_status()
     headers = {"Authorization": f"Bearer {resposta.json()['access_token']}"}
     lote = datetime.now(timezone.utc).strftime("pico_%Y%m%dT%H%M%S%fZ")

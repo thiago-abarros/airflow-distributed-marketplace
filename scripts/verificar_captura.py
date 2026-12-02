@@ -13,7 +13,9 @@ def main():
     with psycopg.connect(os.environ["AIRFLOW_CONN_MARKETPLACE_POSTGRES"]) as conn:
         with conn.transaction(force_rollback=True):
             for recurso in RECURSOS:
-                resposta = requests.get(f"https://fakestoreapi.com/{recurso}", timeout=(5, 25))
+                resposta = requests.get(
+                    f"https://fakestoreapi.com/{recurso}", timeout=(5, 25)
+                )
                 resposta.raise_for_status()
                 registros = normalizar(recurso, resposta.json())
                 for _ in range(2):
