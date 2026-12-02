@@ -1,0 +1,148 @@
+name: airflow-distributed-marketplace
+
+x-airflow: &airflow
+  image: airflow-distributed-marketplace:local
+  pull_policy: never
+  environment: &airflow-env
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://airflow:airflow_dev@postgres/airflow
+    AIRFLOW__CORE__EXECUTOR: CeleryExecutor
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: utc
+    AIRFLOW__CORE__PARALLELISM: 24
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://api:8080/execution/
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: admin:admin
+    AIRFLOW__API_AUTH__JWT_SECRET_CMD: cat /opt/airflow/shared/jwt
+    AIRFLOW__API__SECRET_KEY_CMD: cat /opt/airflow/shared/web
+    AIRFLOW__LOGGING__JSON_LOGS: "true"
+    AIRFLOW__LOGGING__LOG_TIMESTAMP_FORMAT: iso
+    AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: 10
+    AIRFLOW__DAG_PROCESSOR__MIN_FILE_PROCESS_INTERVAL: 10
+    AIRFLOW_CONN_MARKETPLACE_POSTGRES: postgresql://marketplace:marketplace_dev@postgres/marketplace
+    AIRFLOW__CELERY__BROKER_URL: redis://redis:6379/0
+    AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql+psycopg://airflow:airflow_dev@postgres/airflow
+    AIRFLOW__CELERY__WORKER_CONCURRENCY: 1
+    AIRFLOW__CELERY__WORKER_PREFETCH_MULTIPLIER: 1
+    AIRFLOW__CELERY__SYNC_PARALLELISM: 1
+    AIRFLOW__API__WORKERS: 1
+  volumes:
+    - ${MARKET_BIND_ROOT:-.}/dags:/workspace/dags:ro
+    - shared:/opt/airflow/shared
+    - logs:/opt/airflow/logs
+  depends_on:
+    init:
+      condition: service_completed_successfully
+
+services:
+  redis:
+    image: redis:7.2
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["broker:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  postgres:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: airflow
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow_dev
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ${MARKET_BIND_ROOT:-.}/docker/init-postgres.sql:/docker-entrypoint-initdb.d/01-marketplace.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "airflow", "-d", "airflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  init:
+    <<: *airflow
+    build:
+      context: .
+      target: runtime
+    command: ["sh", "/opt/airflow/init.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *airflow
+    environment:
+      <<: *airflow-env
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/shared/simple_auth_manager_passwords.json
+    command: ["sh", "-ec", "umask 077 && exec airflow api-server"]
+    ports: ["127.0.0.1:${AIRFLOW_PORT:-8082}:8080"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8080/api/v2/version', timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 20
+
+  scheduler:
+    <<: *airflow
+    command: ["airflow", "scheduler"]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "airflow", "jobs", "check", "--job-type", "SchedulerJob", "--local"]
+      interval: 10s
+      timeout: 8s
+      retries: 20
+
+  dag-processor:
+    <<: *airflow
+    command: ["airflow", "dag-processor"]
+    healthcheck:
+      test: ["CMD", "airflow", "jobs", "check", "--job-type", "DagProcessorJob", "--local"]
+      interval: 10s
+      timeout: 8s
+      retries: 20
+
+  worker:
+    <<: *airflow
+    deploy:
+      replicas: 3
+    command: ["celery", "-A", "airflow.providers.celery.executors.celery_executor_utils:app", "worker", "-Q", "default", "-c", "1", "-E", "-l", "INFO"]
+    stop_grace_period: 10m
+    depends_on:
+      api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  flower:
+    <<: *airflow
+    command: ["airflow", "celery", "flower"]
+    ports: ["127.0.0.1:${FLOWER_PORT:-5556}:5555"]
+    depends_on:
+      redis:
+        condition: service_healthy
+      init:
+        condition: service_completed_successfully
+
+  dev:
+    <<: *airflow
+    image: airflow-distributed-marketplace-dev:local
+    build:
+      context: .
+      target: development
+    profiles: ["dev"]
+    environment:
+      <<: *airflow-env
+      MARKET_DEV_CONTAINER: "1"
+    volumes:
+      - ${MARKET_BIND_ROOT:-.}:/workspace
+      - shared:/opt/airflow/shared
+      - logs:/opt/airflow/logs
+    command: ["sleep", "infinity"]
+
+volumes:
+  broker:
+  pgdata:
+  shared:
+  logs:
